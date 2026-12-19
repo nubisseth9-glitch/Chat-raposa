@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat Raposa 🦊</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:#fff5e6}
+header{background:#ff6b00;color:#fff;padding:14px;text-align:center;font-size:22px;font-weight:bold}
+.container{max-width:480px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+input,select{width:100%;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:10px;font-size:16px}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#ff6b00;color:#fff;font-size:17px;font-weight:bold;margin-top:8px}
+button.sec{background:#eee;color:#333}
+#chat{display:none}
+#messages{height:320px;overflow-y:auto;background:#fff7ed;border-radius:12px;padding:10px;margin:10px 0}
+.msg{padding:8px 10px;border-radius:12px;margin:6px 0;max-width:80%}
+.me{background:#ff6b00;color:#fff;margin-left:auto}
+.other{background:#eee}
+#partnerInfo{background:#fff;padding:10px;border-radius:12px;text-align:center}
+img{max-width:200px;border-radius:12px;display:block;margin:6px 0}
+.row{display:flex;gap:8px}
+.row button{flex:1}
+small{color:#666}
+</style>
+</head>
+<body>
+<header>🦊 Chat Raposa</header>
+<div class="container">
+<div id="login" class="card">
+<h2>Entrar no chat</h2>
+<input id="nick" placeholder="Seu apelido">
+<input id="age" type="number" placeholder="Sua idade (16+)">
+<select id="gender"><option value="Menina">Menina</option><option value="Menino">Menino</option><option value="Outro">Outro</option></select>
+<input id="city" placeholder="Sua cidade">
+<button onclick="entrar()">Entrar 🦊</button>
+<small>É proibido nudez, assédio e menores de 16 anos. 5 denúncias = banimento.</small>
+<p id="erro" style="color:red"></p>
+</div>
+
+<div id="chat">
+<div id="partnerInfo">Procurando...</div>
+<div id="messages"></div>
+<div class="row">
+<button onclick="tirarFoto()">📷 Foto</button>
+<button onclick="document.getElementById('galeria').click()">🖼️ Galeria</button>
+</div>
+<input type="file" id="galeria" accept="image/*" hidden onchange="enviarGaleria(event)">
+<input type="file" id="camera" accept="image/*" capture="environment" hidden onchange="enviarGaleria(event)">
+<div class="row"><input id="texto" placeholder="Digite..."><button onclick="enviarTexto()" style="width:80px">Enviar</button></div>
+<div class="row">
+<button onclick="proximo()" class="sec">⏭️ Próximo</button>
+<button onclick="denunciar()" style="background:#e11d48">🚨 Denunciar</button>
+</div>
+<p style="text-align:center">Online: <span id="online">0</span></p>
+</div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+function entrar(){
+  const nick=document.getElementById('nick').value.trim();
+  const age=parseInt(document.getElementById('age').value);
+  const gender=document.getElementById('gender').value;
+  const city=document.getElementById('city').value.trim();
+  if(!nick||!age||!city){document.getElementById('erro').innerText='Preencha tudo!';return}
+  if(age<16){document.getElementById('erro').innerText='Precisa ter 16+';return}
+  socket.emit('join',{nick,age,gender,city});
+}
+socket.on('blocked',m=>{document.getElementById('erro').innerText=m;});
+socket.on('joined',()=>{
+  document.getElementById('login').style.display='none';
+  document.getElementById('chat').style.display='block';
+  socket.emit('find');
+});
+socket.on('waiting',()=>{document.getElementById('partnerInfo').innerText='Esperando alguém... aguarde';});
+socket.on('matched',(p)=>{
+  document.getElementById('partnerInfo').innerText='Conversando com: '+p.nick+' • '+p.gender+' • '+p.city;
+  document.getElementById('messages').innerHTML='';
+});
+socket.on('online',n=>{document.getElementById('online').innerText=n;});
+socket.on('message',(m)=>{
+  const div=document.createElement('div');
+  if(m.type==='text'){div.className='msg other';div.innerText=m.from+': '+m.text;}
+  else{div.className='msg other';div.innerHTML=m.from+':<br><img src="'+m.text+'">';}
+  document.getElementById('messages').appendChild(div);
+});
+socket.on('partner-left',()=>{document.getElementById('partnerInfo').innerText='A pessoa saiu. Clique em Próximo.';});
+socket.on('search-again',()=>{socket.emit('find');});
+socket.on('reported-ok',()=>{alert('Denúncia enviada!');});
+function addMe(html){const d=document.createElement('div');d.className='msg me';d.innerHTML=html;document.getElementById('messages').appendChild(d);}
+function enviarTexto(){
+  const i=document.getElementById('texto');if(!i.value)return;
+  socket.emit('message',{text:i.value,type:'text'});addMe('Você: '+i.value);i.value='';
+}
+function tirarFoto(){document.getElementById('camera').click();}
+function enviarGaleria(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{socket.emit('message',{text:r.result,type:'image'});addMe('<img src="'+r.result+'">');};r.readAsDataURL(f);
+}
+function proximo(){socket.emit('next');document.getElementById('messages').innerHTML='';document.getElementById('partnerInfo').innerText='Procurando...';}
+function denunciar(){socket.emit('report');alert('Denunciado. Procurando outra pessoa...');proximo();}
+</script>
+</body>
+</html>
